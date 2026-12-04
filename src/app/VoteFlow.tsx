@@ -9,7 +9,7 @@ type Step = "email" | "guy" | "girl" | "confirm" | "done" | "already";
 
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
 
-const OFFLINE = "Connection problem. Check your internet and tap again.";
+const OFFLINE = "Connection problem. Check your internet and tap again. If it keeps happening, reload the page.";
 
 /** Calls a server action; a dropped connection becomes a friendly message instead of crashing the page. */
 async function safe<T>(fn: () => Promise<T>): Promise<T | { ok: false; error: string }> {

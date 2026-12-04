@@ -56,6 +56,13 @@ export function sameName(a: string, b: string): boolean {
   return perms(wb).some((p) => distance(wa.join(" "), p.join(" ")) <= lim);
 }
 
+function niceness(name: string): number {
+  const words = name.trim().split(/\s+/);
+  const capitalised = words.filter((w) => /^\p{Lu}\p{Ll}/u.test(w)).length;
+  const accents = name.normalize("NFD").length - name.length;
+  return capitalised * 2 + Math.min(accents, 3);
+}
+
 export function groupNames(rows: NameCount[]): NameGroup[] {
   const sorted = [...rows].sort((x, y) => y.votes - x.votes || x.name.localeCompare(y.name));
   const groups: { key: string; g: NameGroup }[] = [];
@@ -69,6 +76,19 @@ export function groupNames(rows: NameCount[]): NameGroup[] {
     } else {
       groups.push({ key: k, g: { name: r.name, votes: r.votes, spellings: [r] } });
     }
+  }
+  // Show the most-voted spelling; on a tie prefer the "nicest" one (Capitalised, with accents like š/ė).
+  for (const { g } of groups) {
+    const top = [...g.spellings].sort((x, y) => y.votes - x.votes || niceness(y.name) - niceness(x.name))[0];
+    // among spellings that differ from the top one only by capitals/accents/word order, show the nicest
+    const best = g.spellings
+      .filter((sp) => nameKey(sp.name) === nameKey(top.name))
+      .sort((x, y) => niceness(y.name) - niceness(x.name) || y.votes - x.votes)[0];
+    // if nobody capitalised it, show it capitalised anyway: "lukas petrauskas" → "Lukas Petrauskas"
+    g.name = best.name === best.name.toLowerCase()
+      ? best.name.replace(/(^|[\s'-])(\p{L})/gu, (_, sep: string, ch: string) => sep + ch.toUpperCase())
+      : best.name;
+    g.spellings = [best, ...g.spellings.filter((sp) => sp !== best)];
   }
   return groups.map((x) => x.g).sort((a, b) => b.votes - a.votes || a.name.localeCompare(b.name));
 }

@@ -119,7 +119,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                   <>
                     <p className="script mt-1 text-3xl text-gold">{leaders.length > 1 ? "Tie" : "Leading"}</p>
                     {leaders.map((c) => <p key={c.name_key} className="heading break-words text-2xl">{c.name}</p>)}
-                    <p className="text-silver">{top} votes{runnerUp && leaders.length === 1 ? ` · next: ${runnerUp.votes}` : ""}</p>
+                    <p className="text-silver">{top} {top === 1 ? "vote" : "votes"}{runnerUp && leaders.length === 1 ? ` · next: ${runnerUp.votes}` : ""}</p>
                   </>
                 )}
               </div>
@@ -127,7 +127,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           })}
         </div>
         <p className="text-center text-sm text-silver">
-          {used} votes{total ? ` · ${turnout}% turnout` : ""} · voting {open ? "open" : "closed"}
+          {used} {used === 1 ? "vote" : "votes"}{total ? ` · ${turnout}% turnout` : ""} · voting {open ? "open" : "closed"}
         </p>
       </section>
 

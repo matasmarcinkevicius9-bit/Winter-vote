@@ -1,6 +1,7 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 
 export const ADMIN_COOKIE = "uts_admin";
 
@@ -35,7 +36,7 @@ export async function isAdmin(): Promise<boolean> {
   return !!c && safeEqual(c, sessionToken());
 }
 
-/** Call at the top of every admin server action / route. */
+/** Call at the top of every admin server action. Not logged in (or session expired) → back to the login form. */
 export async function requireAdmin(): Promise<void> {
-  if (!(await isAdmin())) throw new Error("Not authorised");
+  if (!(await isAdmin())) redirect("/admin?err=" + encodeURIComponent("Please log in again (your session ended)."));
 }
