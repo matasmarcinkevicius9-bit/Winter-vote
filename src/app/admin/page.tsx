@@ -9,6 +9,21 @@ export const metadata: Metadata = { title: "Admin · Under the Stars" };
 
 type Row = { category: "guy" | "girl"; name_key: string; name: string; votes: number };
 
+/** Turns a Supabase error into a plain-English hint for the admin. */
+function explainDbError(e: unknown): string {
+  const m = String((e as { message?: string; code?: string })?.message ?? e).toLowerCase();
+  const code = String((e as { code?: string })?.code ?? "");
+  if (m.includes("missing supabase_url")) return "SUPABASE_URL or SUPABASE_SECRET_KEY is missing in Vercel — add it, then Redeploy.";
+  if (m.includes("invalid api key") || m.includes("jwt") || m.includes("unregistered api key") || code === "401")
+    return "The secret key is wrong. Copy the Secret key (sb_secret_…) again into SUPABASE_SECRET_KEY, then Redeploy.";
+  if (code === "42P01" || code === "PGRST205" || code === "PGRST202" || m.includes("does not exist") || m.includes("could not find"))
+    return "The tables aren't there yet. Run schema.sql in Supabase → SQL Editor.";
+  if (m.includes("fetch failed") || m.includes("enotfound") || m.includes("invalid url"))
+    return "SUPABASE_URL looks wrong. It should be https://xxxx.supabase.co — fix it, then Redeploy.";
+  if (m.includes("permission denied")) return "Permission denied — make sure you used the Secret key, not the publishable key.";
+  return "Check SUPABASE_URL / SUPABASE_SECRET_KEY in Vercel and that schema.sql was run.";
+}
+
 function Flash({ err, ok }: { err?: string; ok?: string }) {
   if (err) return <p role="alert" className="rounded-xl bg-rose-900/60 p-3 text-rose-100">{err}</p>;
   if (ok) return <p role="status" className="rounded-xl bg-emerald-900/50 p-3 text-emerald-100">{ok}</p>;
@@ -33,13 +48,23 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     );
   }
 
-  const [settingsRes, countsRes, votersRes] = await Promise.all([
-    db().from("settings").select("*").eq("id", 1).single(),
-    db().rpc("vote_counts"),
-    db().from("voters").select("*", { count: "exact", head: true }),
-  ]);
-  const dbError = settingsRes.error || countsRes.error || votersRes.error;
-  const settings = settingsRes.data ?? { voting_open: false, expected_voters: 0, winner_guy: null, winner_girl: null };
+  type Res = { data: unknown; error: unknown; count?: number | null };
+  const empty: Res = { data: null, error: null, count: null };
+  let settingsRes: Res = empty, countsRes: Res = empty, votersRes: Res = empty;
+  let dbError: unknown = null;
+  try {
+    [settingsRes, countsRes, votersRes] = await Promise.all([
+      db().from("settings").select("*").eq("id", 1).single(),
+      db().rpc("vote_counts"),
+      db().from("voters").select("*", { count: "exact", head: true }),
+    ]);
+    dbError = settingsRes.error || countsRes.error || votersRes.error;
+  } catch (e) {
+    dbError = e;
+  }
+  const settings = (settingsRes.data as {
+    voting_open: boolean; expected_voters: number; winner_guy: string | null; winner_girl: string | null;
+  } | null) ?? { voting_open: false, expected_voters: 0, winner_guy: null, winner_girl: null };
   const rows = ((countsRes.data ?? []) as Row[]).map((r) => ({ ...r, votes: Number(r.votes) }));
   const total = Number(settings.expected_voters) || 0;
   const used = votersRes.count ?? 0;
@@ -64,7 +89,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       </div>
 
       <Flash err={err} ok={ok} />
-      {dbError && <Flash err="Can't reach the database. Check SUPABASE_URL / SUPABASE_SECRET_KEY in Vercel and that schema.sql was run." />}
+      {!!dbError && (
+        <Flash err={`Can't reach the database. ${explainDbError(dbError)} (Details: ${String((dbError as { message?: string }).message ?? dbError).slice(0, 200)})`} />
+      )}
 
       {/* Live results */}
       <section className="card space-y-4 border-gold/40">
