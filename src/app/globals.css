@@ -1,26 +1,38 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --color-night: #141027;
+  --color-plum: #2a2142;
+  --color-silver: #c9c6bc;
+  --color-cream: #f5f0dc;
+  --color-gold: #e3c07a;
+  --font-display: var(--font-archivo), "Arial Black", system-ui, sans-serif;
+  --font-script: var(--font-sacramento), cursive;
+  --font-sans: var(--font-body), system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+html { background: #141027; -webkit-text-size-adjust: 100%; }
+body { color: #f5f0dc; font-family: var(--font-sans); overflow-x: hidden; }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer components {
+  .heading { font-family: var(--font-display); text-transform: uppercase; letter-spacing: 0.02em; line-height: 1.1; }
+  .script { font-family: var(--font-script); line-height: 1; }
+  .card {
+    @apply rounded-3xl border border-silver/20 bg-plum/80 p-5 shadow-2xl shadow-black/40 backdrop-blur-sm;
+  }
+  .btn {
+    @apply flex min-h-14 w-full flex-1 items-center justify-center rounded-2xl bg-cream px-5 text-lg font-bold text-night transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  .btn-ghost {
+    @apply flex min-h-14 flex-1 items-center justify-center rounded-2xl border-2 border-silver/40 px-5 text-lg font-semibold text-cream active:bg-plum disabled:opacity-40;
+  }
+  .input {
+    @apply min-h-12 w-full rounded-xl border-2 border-silver/30 bg-night/70 px-3 text-base text-cream placeholder:text-silver/40 focus:border-gold focus:outline-none;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
-}
+@keyframes twinkle { 0%,100% { opacity: .9 } 50% { opacity: .25 } }
+.twinkle { animation: twinkle 3.5s ease-in-out infinite; }
+.twinkle:nth-of-type(2n) { animation-delay: 1.2s; }
+.twinkle:nth-of-type(3n) { animation-delay: 2.1s; }
+@media (prefers-reduced-motion: reduce) { .twinkle { animation: none; } }

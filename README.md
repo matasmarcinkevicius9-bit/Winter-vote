@@ -1,36 +1,22 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Under the Stars / Sous les étoiles — Winter Dance Vote
 
-## Getting Started
+Next.js (App Router) + Tailwind + Supabase. Students vote with a one-time invite code; admin at `/admin`.
 
-First, run the development server:
+## Setup
+1. Supabase → SQL Editor → New query → paste `supabase/schema.sql` → Run.
+2. Vercel → import this repo → add the env vars from `.env.example` → Deploy.
+3. Open `/admin`, log in, add candidates, generate codes, open voting.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Environment variables (all server-only)
+| Name | Where to find it |
+|---|---|
+| `SUPABASE_URL` | Supabase → Project Settings → Data API (Project URL) |
+| `SUPABASE_SECRET_KEY` | Supabase → Project Settings → API Keys → Secret key (or legacy `service_role`) |
+| `ADMIN_PASSWORD` | Make one up (12+ characters) |
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Security model
+- RLS enabled on every table with no public policies; the anon/authenticated roles have no grants.
+- Only the server (secret key, `server-only` module) talks to the database.
+- `cast_vote()` locks the code row and marks it used in the same transaction as inserting the vote; a trigger prevents un-using a code.
+- Votes are not linked to codes, so ballots are anonymous.
+- `/admin` and every admin action/route verify an HMAC session cookie derived from `ADMIN_PASSWORD`.
