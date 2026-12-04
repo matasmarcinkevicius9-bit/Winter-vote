@@ -1,15 +1,14 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { requestCode, verifyCode, submitVote } from "./actions";
+import { checkEmail, submitVote } from "./actions";
 import type { Candidate } from "@/lib/supabase";
 
-type Step = "email" | "code" | "guy" | "girl" | "confirm" | "done";
+type Step = "email" | "guy" | "girl" | "confirm" | "done";
 
 export default function VoteFlow() {
   const [step, setStep] = useState<Step>("email");
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [guys, setGuys] = useState<Candidate[]>([]);
   const [girls, setGirls] = useState<Candidate[]>([]);
@@ -17,24 +16,13 @@ export default function VoteFlow() {
   const [girl, setGirl] = useState<Candidate | null>(null);
   const [pending, start] = useTransition();
 
-  const fullEmail = email.includes("@") ? email.trim() : `${email.trim()}@lifv.lt`;
+  const fullEmail = email.trim();
 
   const onEmail = (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     start(async () => {
-      const r = await requestCode(fullEmail);
-      if (!r.ok) return setError(r.error);
-      setCode("");
-      setStep("code");
-    });
-  };
-
-  const onCode = (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    start(async () => {
-      const r = await verifyCode(fullEmail, code);
+      const r = await checkEmail(fullEmail);
       if (!r.ok) return setError(r.error);
       setGuys(r.guys);
       setGirls(r.girls);
@@ -46,7 +34,7 @@ export default function VoteFlow() {
     if (!guy || !girl) return;
     setError("");
     start(async () => {
-      const r = await submitVote(fullEmail, code, guy.id, girl.id);
+      const r = await submitVote(fullEmail, guy.id, girl.id);
       if (!r.ok) return setError(r.error);
       setStep("done");
     });
@@ -67,58 +55,34 @@ export default function VoteFlow() {
   if (step === "email") {
     return (
       <form onSubmit={onEmail} className="card">
-        <label htmlFor="email" className="heading block text-lg">Your school email</label>
-        <p className="mt-1 text-sm text-silver">We&apos;ll email you a 6-digit code. One email = one vote.</p>
-        <div className="mt-4 flex items-stretch overflow-hidden rounded-2xl border-2 border-silver/40 bg-night/70 focus-within:border-gold">
-          <input
-            id="email"
-            name="email"
-            value={email}
-            onChange={(e) => { setError(""); setEmail(e.target.value.replace(/\s/g, "").replace(/@.*$/, "")); }}
-            autoComplete="username"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            inputMode="email"
-            enterKeyHint="send"
-            placeholder="firstname.lastname"
-            className="min-w-0 flex-1 bg-transparent px-4 py-4 text-lg text-cream placeholder:text-silver/40 focus:outline-none"
-          />
-          <span className="flex items-center pr-4 text-lg text-silver">@lifv.lt</span>
+        <label htmlFor="email" className="heading block text-lg">Your email</label>
+        <p className="mt-1 text-sm text-silver">Use your @gmail.com or @lifv.lt email. Each email can vote once.</p>
+        <input
+          id="email"
+          name="email"
+          type="email"
+          value={email}
+          onChange={(e) => { setError(""); setEmail(e.target.value.replace(/\s/g, "")); }}
+          autoComplete="email"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          inputMode="email"
+          enterKeyHint="go"
+          placeholder="name@lifv.lt"
+          className="mt-4 w-full rounded-2xl border-2 border-silver/40 bg-night/70 px-4 py-4 text-lg text-cream placeholder:text-silver/40 focus:border-gold focus:outline-none"
+        />
+        <div className="mt-2 flex gap-2">
+          {["@lifv.lt", "@gmail.com"].map((d) => (
+            <button key={d} type="button" className="min-h-11 flex-1 rounded-xl border border-silver/30 text-silver active:bg-plum"
+              onClick={() => setEmail((v) => v.split("@")[0] + d)}>
+              {d}
+            </button>
+          ))}
         </div>
         {error && <p role="alert" className="mt-3 text-center text-rose-200">{error}</p>}
-        <button type="submit" disabled={pending || !email.trim()} className="btn mt-4">
-          {pending ? "Sending…" : "Send me a code"}
-        </button>
-      </form>
-    );
-  }
-
-  if (step === "code") {
-    return (
-      <form onSubmit={onCode} className="card">
-        <label htmlFor="code" className="heading block text-lg">Enter the code</label>
-        <p className="mt-1 break-words text-sm text-silver">
-          Sent to <strong className="text-cream">{fullEmail}</strong>. Check spam too.
-        </p>
-        <input
-          id="code"
-          name="code"
-          value={code}
-          onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-          autoComplete="one-time-code"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          enterKeyHint="go"
-          placeholder="••••••"
-          className="mt-4 w-full rounded-2xl border-2 border-silver/40 bg-night/70 px-4 py-4 text-center font-mono text-4xl tracking-[0.4em] text-cream placeholder:text-silver/30 focus:border-gold focus:outline-none"
-        />
-        {error && <p role="alert" className="mt-3 text-center text-rose-200">{error}</p>}
-        <button type="submit" disabled={pending || code.length !== 6} className="btn mt-4">
+        <button type="submit" disabled={pending || !email.includes("@")} className="btn mt-4">
           {pending ? "Checking…" : "Continue"}
-        </button>
-        <button type="button" className="mt-3 w-full py-3 text-silver underline" onClick={() => { setError(""); setStep("email"); }}>
-          Wrong email or no code? Go back
         </button>
       </form>
     );

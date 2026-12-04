@@ -5,6 +5,7 @@ import {
   addCandidate, deleteCandidate, login, logout, setExpected,
   setVoting, setWinners, updateCandidate,
 } from "./actions";
+import AutoRefresh from "./AutoRefresh";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Admin · Under the Stars" };
@@ -79,6 +80,46 @@ export default async function AdminPage({ searchParams }: { searchParams: SP }) 
       {dbError && (
         <Flash err="Can't reach the database. Check SUPABASE_URL / SUPABASE_SECRET_KEY in Vercel and that schema.sql was run." />
       )}
+
+      {/* Live results panel */}
+      <section className="card space-y-4 border-gold/40">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="heading text-xl">Live results</h2>
+          <AutoRefresh />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {groups.map(({ cat, label, list, winner }) => {
+            const top = list[0]?.votes ?? 0;
+            const leaders = top > 0 ? list.filter((c) => c.votes === top) : [];
+            const chosen = list.find((c) => c.id === winner);
+            return (
+              <div key={cat} className="rounded-2xl bg-night/60 p-4 text-center">
+                <p className="text-xs uppercase tracking-[0.25em] text-silver">{cat === "guy" ? "Roi · " : "Reine · "}{label}</p>
+                {chosen ? (
+                  <>
+                    <p className="script mt-1 text-3xl text-gold">Winner</p>
+                    <p className="heading break-words text-2xl">{chosen.name}</p>
+                    <p className="text-silver">{chosen.votes} votes</p>
+                  </>
+                ) : leaders.length === 0 ? (
+                  <p className="mt-3 text-silver">No votes yet</p>
+                ) : (
+                  <>
+                    <p className="script mt-1 text-3xl text-gold">{leaders.length > 1 ? "Tie" : "Leading"}</p>
+                    {leaders.map((c) => (
+                      <p key={c.id} className="heading break-words text-2xl">{c.name}</p>
+                    ))}
+                    <p className="text-silver">{top} votes{list[1] && leaders.length === 1 ? ` · next: ${list[1].votes}` : ""}</p>
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <p className="text-center text-sm text-silver">
+          {used} votes{total ? ` · ${turnout}% turnout` : ""} · voting {open ? "open" : "closed"}
+        </p>
+      </section>
 
       {/* Voting status */}
       <section className="card space-y-4">
@@ -181,7 +222,7 @@ export default async function AdminPage({ searchParams }: { searchParams: SP }) 
       {/* Turnout */}
       <section className="card space-y-4">
         <h2 className="heading text-xl">Turnout</h2>
-        <p className="text-silver">Anyone with an @lifv.lt email can vote once. Enter how many students can vote to see turnout %.</p>
+        <p className="text-silver">Anyone with a @gmail.com or @lifv.lt email can vote once. Enter how many students can vote to see turnout %.</p>
         <form action={setExpected} className="flex gap-2">
           <label htmlFor="expected" className="sr-only">Number of students</label>
           <input id="expected" name="expected" type="number" inputMode="numeric" min={0} defaultValue={total} className="input w-28 flex-none text-center" />

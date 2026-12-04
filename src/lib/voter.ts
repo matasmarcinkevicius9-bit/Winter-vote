@@ -1,14 +1,25 @@
 import "server-only";
-import { createHmac, randomInt } from "crypto";
-import nodemailer from "nodemailer";
+import { createHmac } from "crypto";
 
-export const SCHOOL_DOMAIN = "lifv.lt";
-
-/** Lowercase + trim; returns null unless it is a plain address at the school domain. */
+/**
+ * Accepts only @gmail.com (and googlemail.com) or @lifv.lt addresses.
+ * Returns a canonical form so trivial variants count as the same person:
+ *  - lowercase, trimmed
+ *  - Gmail ignores dots and "+anything", so a.b+1@gmail.com → ab@gmail.com
+ *  - "+" aliases are not allowed for lifv.lt
+ */
 export function normaliseEmail(raw: unknown): string | null {
   const e = String(raw ?? "").trim().toLowerCase();
-  // No "+" aliases, so one mailbox = one vote.
-  return /^[a-z0-9._-]{1,64}@lifv\.lt$/.test(e) ? e : null;
+  const m = /^([a-z0-9._+-]{1,64})@(gmail\.com|googlemail\.com|lifv\.lt)$/.exec(e);
+  if (!m) return null;
+  const [, rawLocal, domain] = m;
+  if (domain === "lifv.lt") {
+    if (rawLocal.includes("+")) return null;
+    return `${rawLocal}@lifv.lt`;
+  }
+  const local = rawLocal.split("+")[0].replace(/\./g, "");
+  if (local.length < 1) return null;
+  return `${local}@gmail.com`;
 }
 
 function key(): string {
@@ -17,38 +28,7 @@ function key(): string {
   return createHmac("sha256", k).update("uts-voter-hash-v1").digest("hex");
 }
 
-/** Keyed hash of the email: lets us enforce one vote without storing the address. */
+/** Keyed hash of the email: enforces one vote without storing the address. */
 export function emailHash(email: string): string {
   return createHmac("sha256", key()).update(email).digest("hex");
-}
-
-export function codeHash(eHash: string, code: string): string {
-  return createHmac("sha256", key()).update(`${eHash}:${code}`).digest("hex");
-}
-
-export function newCode(): string {
-  return String(randomInt(0, 1_000_000)).padStart(6, "0");
-}
-
-export async function sendCodeEmail(to: string, code: string): Promise<void> {
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
-  if (!user || !pass) throw new Error("Missing SMTP_USER or SMTP_PASS");
-  const transport = nodemailer.createTransport({
-    host: process.env.SMTP_HOST || "smtp.gmail.com",
-    port: Number(process.env.SMTP_PORT || 465),
-    secure: Number(process.env.SMTP_PORT || 465) === 465,
-    auth: { user, pass },
-  });
-  await transport.sendMail({
-    from: `"Winter Dance Vote" <${user}>`,
-    to,
-    subject: `${code} is your Winter Dance voting code`,
-    text: `Your voting code is ${code}\n\nIt works for 10 minutes. If you didn't ask for this, ignore this email.\n\nUnder the Stars · Sous les étoiles`,
-    html: `<div style="font-family:system-ui,sans-serif;background:#141027;color:#F5F0DC;padding:24px;border-radius:12px;text-align:center">
-<p style="letter-spacing:3px;font-size:12px;color:#C9C6BC;margin:0">WINTER DANCE · UNDER THE STARS</p>
-<p style="font-size:14px;margin:16px 0 4px">Your voting code</p>
-<p style="font-size:36px;font-weight:800;letter-spacing:8px;margin:0">${code}</p>
-<p style="font-size:12px;color:#C9C6BC;margin-top:16px">Valid for 10 minutes. If you didn't ask for this, ignore this email.</p></div>`,
-  });
 }
