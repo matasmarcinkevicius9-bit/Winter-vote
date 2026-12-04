@@ -2,39 +2,33 @@
 
 import { useState, useTransition } from "react";
 import { checkEmail, submitVote } from "./actions";
-import type { Candidate } from "@/lib/supabase";
 
 type Step = "email" | "guy" | "girl" | "confirm" | "done";
+
+const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
 
 export default function VoteFlow() {
   const [step, setStep] = useState<Step>("email");
   const [email, setEmail] = useState("");
+  const [guy, setGuy] = useState("");
+  const [girl, setGirl] = useState("");
   const [error, setError] = useState("");
-  const [guys, setGuys] = useState<Candidate[]>([]);
-  const [girls, setGirls] = useState<Candidate[]>([]);
-  const [guy, setGuy] = useState<Candidate | null>(null);
-  const [girl, setGirl] = useState<Candidate | null>(null);
   const [pending, start] = useTransition();
-
-  const fullEmail = email.trim();
 
   const onEmail = (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     start(async () => {
-      const r = await checkEmail(fullEmail);
+      const r = await checkEmail(email.trim());
       if (!r.ok) return setError(r.error);
-      setGuys(r.guys);
-      setGirls(r.girls);
       setStep("guy");
     });
   };
 
   const onSubmit = () => {
-    if (!guy || !girl) return;
     setError("");
     start(async () => {
-      const r = await submitVote(fullEmail, guy.id, girl.id);
+      const r = await submitVote(email.trim(), tidy(guy), tidy(girl));
       if (!r.ok) return setError(r.error);
       setStep("done");
     });
@@ -58,18 +52,10 @@ export default function VoteFlow() {
         <label htmlFor="email" className="heading block text-lg">Your email</label>
         <p className="mt-1 text-sm text-silver">Use your @gmail.com or @lifv.lt email. Each email can vote once.</p>
         <input
-          id="email"
-          name="email"
-          type="email"
-          value={email}
+          id="email" name="email" type="email" value={email}
           onChange={(e) => { setError(""); setEmail(e.target.value.replace(/\s/g, "")); }}
-          autoComplete="email"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          inputMode="email"
-          enterKeyHint="go"
-          placeholder="name@lifv.lt"
+          autoComplete="email" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+          inputMode="email" enterKeyHint="go" placeholder="name@lifv.lt"
           className="mt-4 w-full rounded-2xl border-2 border-silver/40 bg-night/70 px-4 py-4 text-lg text-cream placeholder:text-silver/40 focus:border-gold focus:outline-none"
         />
         <div className="mt-2 flex gap-2">
@@ -90,67 +76,35 @@ export default function VoteFlow() {
 
   if (step === "guy" || step === "girl") {
     const isGuy = step === "guy";
-    const list = isGuy ? guys : girls;
-    const chosen = isGuy ? guy : girl;
+    const value = isGuy ? guy : girl;
+    const ok = tidy(value).length >= 2;
     return (
-      <div className="card">
+      <form
+        className="card"
+        onSubmit={(e) => { e.preventDefault(); if (ok) setStep(isGuy ? "girl" : "confirm"); }}
+      >
         <p className="text-sm uppercase tracking-widest text-silver">Step {isGuy ? 1 : 2} of 3</p>
-        <h2 className="heading mt-1 text-2xl">Pick one {isGuy ? "guy" : "girl"}</h2>
+        <label htmlFor="name" className="heading mt-1 block text-2xl">
+          Type one {isGuy ? "guy" : "girl"}
+        </label>
         <p className="script text-3xl text-gold">{isGuy ? "Roi de la soirée" : "Reine de la soirée"}</p>
-        {list.length === 0 && <p className="mt-4 text-silver">No candidates yet.</p>}
-        <ul className="mt-4 space-y-3" role="radiogroup" aria-label={isGuy ? "Guys" : "Girls"}>
-          {list.map((c) => {
-            const sel = chosen?.id === c.id;
-            return (
-              <li key={c.id}>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={sel}
-                  onClick={() => (isGuy ? setGuy(c) : setGirl(c))}
-                  className={`flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border-2 px-4 py-3 text-left transition ${
-                    sel ? "border-gold bg-gold/15" : "border-silver/25 bg-night/50 active:bg-plum"
-                  }`}
-                >
-                  <span className="min-w-0">
-                    <span className="block break-words text-lg font-semibold text-cream">{c.name}</span>
-                    {c.class && <span className="block text-sm text-silver">{c.class}</span>}
-                  </span>
-                  <span
-                    aria-hidden
-                    className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 ${
-                      sel ? "border-gold bg-gold text-night" : "border-silver/50"
-                    }`}
-                  >
-                    {sel ? "★" : ""}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <p className="mt-2 text-sm text-silver">First and last name, so we know who you mean.</p>
+        <input
+          key={step}
+          id="name" name="name" value={value} autoFocus maxLength={60}
+          onChange={(e) => (isGuy ? setGuy(e.target.value) : setGirl(e.target.value))}
+          autoComplete="off" autoCapitalize="words" autoCorrect="off" spellCheck={false}
+          enterKeyHint="next" placeholder={isGuy ? "e.g. Lukas Petrauskas" : "e.g. Emma Laurent"}
+          className="mt-4 w-full rounded-2xl border-2 border-silver/40 bg-night/70 px-4 py-4 text-xl text-cream placeholder:text-silver/40 focus:border-gold focus:outline-none"
+        />
         <div className="mt-5 flex gap-3">
-          <button
-            type="button"
-            className="btn-ghost"
-            onClick={() => setStep(isGuy ? "email" : "guy")}
-          >
-            Back
-          </button>
-          <button
-            type="button"
-            className="btn"
-            disabled={!chosen}
-            onClick={() => setStep(isGuy ? "girl" : "confirm")}
-          >
-            Next
-          </button>
+          <button type="button" className="btn-ghost" onClick={() => setStep(isGuy ? "email" : "guy")}>Back</button>
+          <button type="submit" className="btn" disabled={!ok}>Next</button>
         </div>
-      </div>
+      </form>
     );
   }
 
-  // confirm
   return (
     <div className="card">
       <p className="text-sm uppercase tracking-widest text-silver">Step 3 of 3</p>
@@ -158,19 +112,17 @@ export default function VoteFlow() {
       <dl className="mt-4 space-y-3">
         <div className="rounded-2xl border border-silver/25 bg-night/50 p-4">
           <dt className="text-sm text-silver">Guy</dt>
-          <dd className="text-xl font-semibold break-words">{guy?.name}</dd>
+          <dd className="break-words text-xl font-semibold">{tidy(guy)}</dd>
         </div>
         <div className="rounded-2xl border border-silver/25 bg-night/50 p-4">
           <dt className="text-sm text-silver">Girl</dt>
-          <dd className="text-xl font-semibold break-words">{girl?.name}</dd>
+          <dd className="break-words text-xl font-semibold">{tidy(girl)}</dd>
         </div>
       </dl>
       <p className="mt-4 text-sm text-silver">Votes are final and can&apos;t be changed.</p>
       {error && <p role="alert" className="mt-3 text-rose-200">{error}</p>}
       <div className="mt-5 flex gap-3">
-        <button type="button" className="btn-ghost" disabled={pending} onClick={() => setStep("girl")}>
-          Back
-        </button>
+        <button type="button" className="btn-ghost" disabled={pending} onClick={() => setStep("girl")}>Back</button>
         <button type="button" className="btn" disabled={pending} onClick={onSubmit}>
           {pending ? "Sending…" : "Submit vote"}
         </button>

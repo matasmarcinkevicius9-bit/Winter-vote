@@ -15,6 +15,4 @@ export function db(): SupabaseClient {
   return client;
 }
 
-export type Category = "guy" | "girl";
-export type Candidate = { id: string; name: string; class: string; category: Category };
 

@@ -1,6 +1,6 @@
 # Under the Stars / Sous les étoiles — Winter Dance Vote
 
-Students enter a @gmail.com or @lifv.lt email (one vote per email, no verification), pick one guy and one girl, and submit once. Admin at `/admin`.
+Students enter a @gmail.com or @lifv.lt email (one vote per email, no verification), type one guy and one girl, and submit once. Admin at `/admin`.
 
 ## Environment variables (all server-only, never NEXT_PUBLIC_)
 | Name | Value |

@@ -1,16 +1,13 @@
 import type { Metadata } from "next";
 import { isAdmin } from "@/lib/admin-auth";
-import { db, type Candidate } from "@/lib/supabase";
-import {
-  addCandidate, deleteCandidate, login, logout, setExpected,
-  setVoting, setWinners, updateCandidate,
-} from "./actions";
+import { db } from "@/lib/supabase";
+import { login, logout, setExpected, setVoting, setWinners } from "./actions";
 import AutoRefresh from "./AutoRefresh";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Admin · Under the Stars" };
 
-type SP = Promise<{ err?: string; ok?: string }>;
+type Row = { category: "guy" | "girl"; name_key: string; name: string; votes: number };
 
 function Flash({ err, ok }: { err?: string; ok?: string }) {
   if (err) return <p role="alert" className="rounded-xl bg-rose-900/60 p-3 text-rose-100">{err}</p>;
@@ -18,7 +15,7 @@ function Flash({ err, ok }: { err?: string; ok?: string }) {
   return null;
 }
 
-export default async function AdminPage({ searchParams }: { searchParams: SP }) {
+export default async function AdminPage({ searchParams }: { searchParams: Promise<{ err?: string; ok?: string }> }) {
   const { err, ok } = await searchParams;
 
   if (!(await isAdmin())) {
@@ -36,34 +33,24 @@ export default async function AdminPage({ searchParams }: { searchParams: SP }) 
     );
   }
 
-  const [settingsRes, candRes, countsRes, votersRes] = await Promise.all([
+  const [settingsRes, countsRes, votersRes] = await Promise.all([
     db().from("settings").select("*").eq("id", 1).single(),
-    db().from("candidates").select("id,name,class,category").order("name"),
     db().rpc("vote_counts"),
     db().from("voters").select("*", { count: "exact", head: true }),
   ]);
-
-  const settings = settingsRes.data ?? { voting_open: false, expected_voters: 0, winner_guy_id: null, winner_girl_id: null };
-  const candidates = (candRes.data ?? []) as Candidate[];
-  const counts = new Map<string, number>();
-  for (const r of (countsRes.data ?? []) as { candidate_id: string; votes: number }[]) {
-    counts.set(r.candidate_id, (counts.get(r.candidate_id) ?? 0) + Number(r.votes));
-  }
+  const dbError = settingsRes.error || countsRes.error || votersRes.error;
+  const settings = settingsRes.data ?? { voting_open: false, expected_voters: 0, winner_guy: null, winner_girl: null };
+  const rows = ((countsRes.data ?? []) as Row[]).map((r) => ({ ...r, votes: Number(r.votes) }));
   const total = Number(settings.expected_voters) || 0;
   const used = votersRes.count ?? 0;
   const turnout = total ? Math.round((used / total) * 100) : 0;
   const open = !!settings.voting_open;
-  const dbError = settingsRes.error || candRes.error || countsRes.error || votersRes.error;
 
   const ranked = (cat: "guy" | "girl") =>
-    candidates
-      .filter((c) => c.category === cat)
-      .map((c) => ({ ...c, votes: counts.get(c.id) ?? 0 }))
-      .sort((a, b) => b.votes - a.votes || a.name.localeCompare(b.name));
-
+    rows.filter((r) => r.category === cat).sort((a, b) => b.votes - a.votes || a.name.localeCompare(b.name));
   const groups = [
-    { cat: "guy" as const, label: "Guys", list: ranked("guy"), winner: settings.winner_guy_id },
-    { cat: "girl" as const, label: "Girls", list: ranked("girl"), winner: settings.winner_girl_id },
+    { cat: "guy" as const, label: "Guys", title: "Roi", list: ranked("guy"), winner: settings.winner_guy as string | null },
+    { cat: "girl" as const, label: "Girls", title: "Reine", list: ranked("girl"), winner: settings.winner_girl as string | null },
   ];
 
   return (
@@ -77,39 +64,34 @@ export default async function AdminPage({ searchParams }: { searchParams: SP }) 
       </div>
 
       <Flash err={err} ok={ok} />
-      {dbError && (
-        <Flash err="Can't reach the database. Check SUPABASE_URL / SUPABASE_SECRET_KEY in Vercel and that schema.sql was run." />
-      )}
+      {dbError && <Flash err="Can't reach the database. Check SUPABASE_URL / SUPABASE_SECRET_KEY in Vercel and that schema.sql was run." />}
 
-      {/* Live results panel */}
+      {/* Live results */}
       <section className="card space-y-4 border-gold/40">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="heading text-xl">Live results</h2>
           <AutoRefresh />
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          {groups.map(({ cat, label, list, winner }) => {
+          {groups.map(({ cat, label, title, list, winner }) => {
             const top = list[0]?.votes ?? 0;
             const leaders = top > 0 ? list.filter((c) => c.votes === top) : [];
-            const chosen = list.find((c) => c.id === winner);
+            const runnerUp = list.find((c) => c.votes < top);
             return (
               <div key={cat} className="rounded-2xl bg-night/60 p-4 text-center">
-                <p className="text-xs uppercase tracking-[0.25em] text-silver">{cat === "guy" ? "Roi · " : "Reine · "}{label}</p>
-                {chosen ? (
+                <p className="text-xs uppercase tracking-[0.25em] text-silver">{title} · {label}</p>
+                {winner ? (
                   <>
                     <p className="script mt-1 text-3xl text-gold">Winner</p>
-                    <p className="heading break-words text-2xl">{chosen.name}</p>
-                    <p className="text-silver">{chosen.votes} votes</p>
+                    <p className="heading break-words text-2xl">{winner}</p>
                   </>
                 ) : leaders.length === 0 ? (
                   <p className="mt-3 text-silver">No votes yet</p>
                 ) : (
                   <>
                     <p className="script mt-1 text-3xl text-gold">{leaders.length > 1 ? "Tie" : "Leading"}</p>
-                    {leaders.map((c) => (
-                      <p key={c.id} className="heading break-words text-2xl">{c.name}</p>
-                    ))}
-                    <p className="text-silver">{top} votes{list[1] && leaders.length === 1 ? ` · next: ${list[1].votes}` : ""}</p>
+                    {leaders.map((c) => <p key={c.name_key} className="heading break-words text-2xl">{c.name}</p>)}
+                    <p className="text-silver">{top} votes{runnerUp && leaders.length === 1 ? ` · next: ${runnerUp.votes}` : ""}</p>
                   </>
                 )}
               </div>
@@ -125,51 +107,40 @@ export default async function AdminPage({ searchParams }: { searchParams: SP }) 
       <section className="card space-y-4">
         <h2 className="heading text-xl">Voting</h2>
         <p className="text-lg">
-          Status:{" "}
-          <strong className={open ? "text-emerald-300" : "text-rose-300"}>{open ? "OPEN" : "CLOSED"}</strong>
+          Status: <strong className={open ? "text-emerald-300" : "text-rose-300"}>{open ? "OPEN" : "CLOSED"}</strong>
         </p>
         <form action={setVoting}>
           <input type="hidden" name="open" value={open ? "false" : "true"} />
           <button className="btn">{open ? "Close voting" : "Open voting"}</button>
         </form>
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <Stat label="Votes" value={used} />
-          <Stat label="Students" value={total || "–"} />
-          <Stat label="Turnout" value={total ? `${turnout}%` : "–"} />
-        </div>
       </section>
 
-      {/* Results */}
+      {/* All names + choose winners */}
       <section className="card space-y-5">
-        <h2 className="heading text-xl">Results</h2>
+        <h2 className="heading text-xl">All names</h2>
+        <p className="text-sm text-silver">
+          Names are grouped ignoring capitals and extra spaces. Misspellings show as separate lines, so add them up yourself if needed.
+        </p>
         <form action={setWinners} className="space-y-5">
           {groups.map(({ cat, label, list, winner }) => {
             const top = list[0]?.votes ?? 0;
-            const leaders = top > 0 ? list.filter((c) => c.votes === top) : [];
+            const ties = list.filter((c) => c.votes === top).length;
             return (
               <fieldset key={cat} className="space-y-2">
                 <legend className="mb-2 flex flex-wrap items-center gap-2 font-semibold">
-                  {label}
-                  {leaders.length > 1 && (
-                    <span className="rounded-full bg-gold px-2 py-0.5 text-xs font-bold text-night">
-                      TIE · {leaders.length} at {top}
-                    </span>
+                  {label} <span className="text-sm font-normal text-silver">({list.length} names)</span>
+                  {top > 0 && ties > 1 && (
+                    <span className="rounded-full bg-gold px-2 py-0.5 text-xs font-bold text-night">TIE · {ties} at {top}</span>
                   )}
                 </legend>
-                {list.length === 0 && <p className="text-sm text-silver">No candidates.</p>}
+                {list.length === 0 && <p className="text-sm text-silver">No votes yet.</p>}
                 {list.map((c) => (
-                  <label key={c.id} className="flex min-h-12 items-center gap-3 rounded-xl bg-night/50 px-3 py-2">
-                    <input
-                      type="radio"
-                      name={cat}
-                      value={c.id}
-                      defaultChecked={winner === c.id}
-                      disabled={open}
-                      className="h-5 w-5 accent-[#E3C07A]"
-                    />
+                  <label key={c.name_key} className="flex min-h-12 items-center gap-3 rounded-xl bg-night/50 px-3 py-2">
+                    <input type="radio" name={cat} value={c.name} defaultChecked={winner === c.name} disabled={open}
+                      className="h-5 w-5 accent-[#E3C07A]" />
                     <span className="min-w-0 flex-1 break-words">
-                      {c.name} <span className="text-sm text-silver">{c.class}</span>
-                      {winner === c.id && <span className="ml-2 text-gold">★ winner</span>}
+                      {c.name}
+                      {winner === c.name && <span className="ml-2 text-gold">★ winner</span>}
                     </span>
                     <span className="font-mono text-lg tabular-nums">{c.votes}</span>
                   </label>
@@ -177,84 +148,21 @@ export default async function AdminPage({ searchParams }: { searchParams: SP }) 
               </fieldset>
             );
           })}
-          {open ? (
-            <p className="text-sm text-silver">Close voting to choose the winners.</p>
-          ) : (
-            <button className="btn">Save winners</button>
-          )}
+          {open ? <p className="text-sm text-silver">Close voting to choose the winners.</p> : <button className="btn">Save winners</button>}
         </form>
-      </section>
-
-      {/* Candidates */}
-      <section className="card space-y-4">
-        <h2 className="heading text-xl">Candidates</h2>
-        <form action={addCandidate} className="space-y-3">
-          <CandidateFields />
-          <button className="btn">Add candidate</button>
-        </form>
-        <ul className="space-y-2">
-          {candidates.map((c) => (
-            <li key={c.id} className="rounded-xl bg-night/50">
-              <details>
-                <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-2 px-3 py-2">
-                  <span className="min-w-0 break-words">
-                    {c.name} <span className="text-sm text-silver">{c.class}</span>
-                  </span>
-                  <span className="shrink-0 rounded-full border border-silver/30 px-2 text-xs uppercase">{c.category}</span>
-                </summary>
-                <div className="space-y-3 border-t border-silver/20 p-3">
-                  <form action={updateCandidate} className="space-y-3">
-                    <input type="hidden" name="id" value={c.id} />
-                    <CandidateFields c={c} />
-                    <button className="btn">Save changes</button>
-                  </form>
-                  <form action={deleteCandidate}>
-                    <input type="hidden" name="id" value={c.id} />
-                    <button className="btn-ghost w-full border-rose-400/60 text-rose-200">Remove</button>
-                  </form>
-                </div>
-              </details>
-            </li>
-          ))}
-        </ul>
       </section>
 
       {/* Turnout */}
       <section className="card space-y-4">
         <h2 className="heading text-xl">Turnout</h2>
-        <p className="text-silver">Anyone with a @gmail.com or @lifv.lt email can vote once. Enter how many students can vote to see turnout %.</p>
+        <p className="text-silver">Enter how many students can vote to see turnout %.</p>
         <form action={setExpected} className="flex gap-2">
           <label htmlFor="expected" className="sr-only">Number of students</label>
-          <input id="expected" name="expected" type="number" inputMode="numeric" min={0} defaultValue={total} className="input w-28 flex-none text-center" />
+          <input id="expected" name="expected" type="number" inputMode="numeric" min={0} defaultValue={total}
+            className="input w-28 flex-none text-center" />
           <button className="btn">Save</button>
         </form>
       </section>
     </main>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: number | string }) {
-  return (
-    <div className="rounded-xl bg-night/50 p-3">
-      <div className="text-2xl font-bold tabular-nums">{value}</div>
-      <div className="text-xs uppercase tracking-wider text-silver">{label}</div>
-    </div>
-  );
-}
-
-function CandidateFields({ c }: { c?: Candidate }) {
-  return (
-    <>
-      <input name="name" required maxLength={80} placeholder="Name" defaultValue={c?.name} className="input" aria-label="Name" />
-      <input name="class" maxLength={40} placeholder="Class (e.g. 12B)" defaultValue={c?.class} className="input" aria-label="Class" />
-      <div className="grid grid-cols-2 gap-2">
-        {(["guy", "girl"] as const).map((cat) => (
-          <label key={cat} className="flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 border-silver/30 has-[:checked]:border-gold has-[:checked]:bg-gold/15">
-            <input type="radio" name="category" value={cat} required defaultChecked={c?.category === cat} className="h-5 w-5 accent-[#E3C07A]" />
-            <span className="capitalize">{cat}</span>
-          </label>
-        ))}
-      </div>
-    </>
   );
 }

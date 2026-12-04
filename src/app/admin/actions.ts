@@ -34,41 +34,6 @@ export async function logout() {
   redirect("/admin");
 }
 
-// ── Candidates ────────────────────────────────────────
-function readCandidate(formData: FormData) {
-  const name = String(formData.get("name") ?? "").trim().slice(0, 80);
-  const klass = String(formData.get("class") ?? "").trim().slice(0, 40);
-  const category = String(formData.get("category") ?? "");
-  if (!name) back({ err: "Name is required" });
-  if (category !== "guy" && category !== "girl") back({ err: "Choose guy or girl" });
-  return { name, class: klass, category };
-}
-
-export async function addCandidate(formData: FormData) {
-  await requireAdmin();
-  const { error } = await db().from("candidates").insert(readCandidate(formData));
-  if (error) back({ err: error.message });
-  back({ ok: "Candidate added" });
-}
-
-export async function updateCandidate(formData: FormData) {
-  await requireAdmin();
-  const id = String(formData.get("id") ?? "");
-  const { error } = await db().from("candidates").update(readCandidate(formData)).eq("id", id);
-  if (error) back({ err: error.message });
-  back({ ok: "Candidate updated" });
-}
-
-export async function deleteCandidate(formData: FormData) {
-  await requireAdmin();
-  const id = String(formData.get("id") ?? "");
-  const { error } = await db().from("candidates").delete().eq("id", id);
-  if (error) {
-    back({ err: error.code === "23503" ? "Can't remove: this candidate already has votes" : error.message });
-  }
-  back({ ok: "Candidate removed" });
-}
-
 // ── Turnout ───────────────────────────────────────────
 export async function setExpected(formData: FormData) {
   await requireAdmin();
@@ -92,11 +57,10 @@ export async function setWinners(formData: FormData) {
   await requireAdmin();
   const { data: s } = await db().from("settings").select("voting_open").eq("id", 1).single();
   if (s?.voting_open) back({ err: "Close voting before choosing winners" });
-  const guy = String(formData.get("guy") ?? "") || null;
-  const girl = String(formData.get("girl") ?? "") || null;
+  const pick = (k: string) => String(formData.get(k) ?? "").trim().slice(0, 60) || null;
   const { error } = await db()
     .from("settings")
-    .update({ winner_guy_id: guy, winner_girl_id: girl })
+    .update({ winner_guy: pick("guy"), winner_girl: pick("girl") })
     .eq("id", 1);
   if (error) back({ err: error.message });
   back({ ok: "Winners saved" });
