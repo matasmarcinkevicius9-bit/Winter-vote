@@ -1,19 +1,15 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { checkCode, submitVote } from "./actions";
+import { requestCode, verifyCode, submitVote } from "./actions";
 import type { Candidate } from "@/lib/supabase";
 
-type Step = "code" | "guy" | "girl" | "confirm" | "done";
+type Step = "email" | "code" | "guy" | "girl" | "confirm" | "done";
 
-function formatCode(v: string) {
-  const s = v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
-  return s.length > 4 ? `${s.slice(0, 4)}-${s.slice(4)}` : s;
-}
-
-export default function VoteFlow({ initialCode = "" }: { initialCode?: string }) {
-  const [step, setStep] = useState<Step>("code");
-  const [code, setCode] = useState(formatCode(initialCode));
+export default function VoteFlow() {
+  const [step, setStep] = useState<Step>("email");
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [guys, setGuys] = useState<Candidate[]>([]);
   const [girls, setGirls] = useState<Candidate[]>([]);
@@ -21,11 +17,24 @@ export default function VoteFlow({ initialCode = "" }: { initialCode?: string })
   const [girl, setGirl] = useState<Candidate | null>(null);
   const [pending, start] = useTransition();
 
-  const onCheck = (e: React.FormEvent) => {
+  const fullEmail = email.includes("@") ? email.trim() : `${email.trim()}@lifv.lt`;
+
+  const onEmail = (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     start(async () => {
-      const r = await checkCode(code);
+      const r = await requestCode(fullEmail);
+      if (!r.ok) return setError(r.error);
+      setCode("");
+      setStep("code");
+    });
+  };
+
+  const onCode = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    start(async () => {
+      const r = await verifyCode(fullEmail, code);
       if (!r.ok) return setError(r.error);
       setGuys(r.guys);
       setGirls(r.girls);
@@ -37,7 +46,7 @@ export default function VoteFlow({ initialCode = "" }: { initialCode?: string })
     if (!guy || !girl) return;
     setError("");
     start(async () => {
-      const r = await submitVote(code, guy.id, girl.id);
+      const r = await submitVote(fullEmail, code, guy.id, girl.id);
       if (!r.ok) return setError(r.error);
       setStep("done");
     });
@@ -55,31 +64,61 @@ export default function VoteFlow({ initialCode = "" }: { initialCode?: string })
     );
   }
 
+  if (step === "email") {
+    return (
+      <form onSubmit={onEmail} className="card">
+        <label htmlFor="email" className="heading block text-lg">Your school email</label>
+        <p className="mt-1 text-sm text-silver">We&apos;ll email you a 6-digit code. One email = one vote.</p>
+        <div className="mt-4 flex items-stretch overflow-hidden rounded-2xl border-2 border-silver/40 bg-night/70 focus-within:border-gold">
+          <input
+            id="email"
+            name="email"
+            value={email}
+            onChange={(e) => { setError(""); setEmail(e.target.value.replace(/\s/g, "").replace(/@.*$/, "")); }}
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            inputMode="email"
+            enterKeyHint="send"
+            placeholder="firstname.lastname"
+            className="min-w-0 flex-1 bg-transparent px-4 py-4 text-lg text-cream placeholder:text-silver/40 focus:outline-none"
+          />
+          <span className="flex items-center pr-4 text-lg text-silver">@lifv.lt</span>
+        </div>
+        {error && <p role="alert" className="mt-3 text-center text-rose-200">{error}</p>}
+        <button type="submit" disabled={pending || !email.trim()} className="btn mt-4">
+          {pending ? "Sending…" : "Send me a code"}
+        </button>
+      </form>
+    );
+  }
+
   if (step === "code") {
     return (
-      <form onSubmit={onCheck} className="card">
-        <label htmlFor="code" className="heading block text-lg">
-          Enter your invite code
-        </label>
-        <p className="mt-1 text-sm text-silver">It&apos;s on the slip you were given. One code = one vote.</p>
+      <form onSubmit={onCode} className="card">
+        <label htmlFor="code" className="heading block text-lg">Enter the code</label>
+        <p className="mt-1 break-words text-sm text-silver">
+          Sent to <strong className="text-cream">{fullEmail}</strong>. Check spam too.
+        </p>
         <input
           id="code"
           name="code"
           value={code}
-          onChange={(e) => setCode(formatCode(e.target.value))}
-          autoComplete="off"
-          autoCorrect="off"
-          autoCapitalize="characters"
-          spellCheck={false}
-          inputMode="text"
+          onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+          autoComplete="one-time-code"
+          inputMode="numeric"
+          pattern="[0-9]*"
           enterKeyHint="go"
-          placeholder="XXXX-XXXX"
-          aria-describedby={error ? "err" : undefined}
-          className="mt-4 w-full rounded-2xl border-2 border-silver/40 bg-night/70 px-4 py-4 text-center font-mono text-3xl tracking-[0.2em] text-cream placeholder:text-silver/30 focus:border-gold focus:outline-none"
+          placeholder="••••••"
+          className="mt-4 w-full rounded-2xl border-2 border-silver/40 bg-night/70 px-4 py-4 text-center font-mono text-4xl tracking-[0.4em] text-cream placeholder:text-silver/30 focus:border-gold focus:outline-none"
         />
-        {error && <p id="err" role="alert" className="mt-3 text-center text-rose-200">{error}</p>}
-        <button type="submit" disabled={pending || code.replace("-", "").length < 8} className="btn mt-4">
+        {error && <p role="alert" className="mt-3 text-center text-rose-200">{error}</p>}
+        <button type="submit" disabled={pending || code.length !== 6} className="btn mt-4">
           {pending ? "Checking…" : "Continue"}
+        </button>
+        <button type="button" className="mt-3 w-full py-3 text-silver underline" onClick={() => { setError(""); setStep("email"); }}>
+          Wrong email or no code? Go back
         </button>
       </form>
     );
@@ -130,7 +169,7 @@ export default function VoteFlow({ initialCode = "" }: { initialCode?: string })
           <button
             type="button"
             className="btn-ghost"
-            onClick={() => setStep(isGuy ? "code" : "guy")}
+            onClick={() => setStep(isGuy ? "email" : "guy")}
           >
             Back
           </button>

@@ -1,73 +1,86 @@
 "use server";
 
-import { db, normaliseCode, type Candidate } from "@/lib/supabase";
+import { db, type Candidate } from "@/lib/supabase";
+import { codeHash, emailHash, newCode, normaliseEmail, sendCodeEmail } from "@/lib/voter";
 
-export type CheckResult =
-  | { ok: true; code: string; guys: Candidate[]; girls: Candidate[] }
-  | { ok: false; error: string };
+type Fail = { ok: false; error: string };
 
 const MESSAGES: Record<string, string> = {
   closed: "Voting is closed right now.",
-  invalid: "That code wasn't recognised. Check it and try again.",
-  used: "This code has already been used to vote.",
+  voted: "This email has already voted.",
+  wait: "A code was just sent. Wait a minute before asking for another.",
+  wrong: "That code is wrong. Check the email and try again.",
+  expired: "That code has expired. Ask for a new one.",
+  locked: "Too many wrong tries. Ask for a new code.",
   bad_candidate: "Please pick one guy and one girl from the list.",
+  bad_email: "Use your school email ending in @lifv.lt.",
 };
+const fail = (key: string): Fail => ({ ok: false, error: MESSAGES[key] ?? "Something went wrong. Please try again." });
+const cleanCode = (c: unknown) => String(c ?? "").replace(/\D/g, "").slice(0, 6);
 
-async function votingOpen(): Promise<boolean> {
-  const { data, error } = await db().from("settings").select("voting_open").eq("id", 1).single();
-  if (error) throw error;
-  return !!data?.voting_open;
-}
-
-/** Step 1: check the invite code on the server and return the ballot. */
-export async function checkCode(raw: string): Promise<CheckResult> {
-  const code = normaliseCode(raw);
-  if (code.length < 6) return { ok: false, error: MESSAGES.invalid };
+/** Step 1: send a 6-digit code to a @lifv.lt address. */
+export async function requestCode(rawEmail: string): Promise<{ ok: true } | Fail> {
+  const email = normaliseEmail(rawEmail);
+  if (!email) return fail("bad_email");
   try {
-    if (!(await votingOpen())) return { ok: false, error: MESSAGES.closed };
-
-    const { data: row, error } = await db().from("codes").select("used").eq("code", code).maybeSingle();
+    const h = emailHash(email);
+    const code = newCode();
+    const { data, error } = await db().rpc("request_login", { p_email_hash: h, p_code_hash: codeHash(h, code) });
     if (error) throw error;
-    if (!row) {
-      await new Promise((r) => setTimeout(r, 400)); // slow down guessing
-      return { ok: false, error: MESSAGES.invalid };
-    }
-    if (row.used) return { ok: false, error: MESSAGES.used };
-
-    const { data: cands, error: cErr } = await db()
-      .from("candidates")
-      .select("id,name,class,category")
-      .order("name");
-    if (cErr) throw cErr;
-    const list = (cands ?? []) as Candidate[];
-    return {
-      ok: true,
-      code,
-      guys: list.filter((c) => c.category === "guy"),
-      girls: list.filter((c) => c.category === "girl"),
-    };
+    if (data !== "ok") return fail(String(data));
+    await sendCodeEmail(email, code);
+    return { ok: true };
   } catch (e) {
     console.error(e);
-    return { ok: false, error: "Something went wrong. Please try again." };
+    return fail("error");
   }
 }
 
-/** Step 2: submit. All rules are re-checked atomically in the database. */
-export async function submitVote(
-  raw: string,
-  guyId: string,
-  girlId: string,
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  const code = normaliseCode(raw);
-  const uuid = /^[0-9a-f-]{36}$/i;
-  if (!uuid.test(guyId) || !uuid.test(girlId)) return { ok: false, error: MESSAGES.bad_candidate };
+/** Step 2: check the code on the server, then return the ballot. */
+export async function verifyCode(
+  rawEmail: string,
+  rawCode: string,
+): Promise<{ ok: true; guys: Candidate[]; girls: Candidate[] } | Fail> {
+  const email = normaliseEmail(rawEmail);
+  const code = cleanCode(rawCode);
+  if (!email) return fail("bad_email");
+  if (code.length !== 6) return fail("wrong");
   try {
-    const { data, error } = await db().rpc("cast_vote", { p_code: code, p_guy: guyId, p_girl: girlId });
+    const h = emailHash(email);
+    const { data, error } = await db().rpc("check_login", { p_email_hash: h, p_code_hash: codeHash(h, code) });
     if (error) throw error;
-    if (data === "ok") return { ok: true };
-    return { ok: false, error: MESSAGES[String(data)] ?? "Vote not accepted." };
+    if (data !== "ok") return fail(String(data));
+    const { data: cands, error: cErr } = await db().from("candidates").select("id,name,class,category").order("name");
+    if (cErr) throw cErr;
+    const list = (cands ?? []) as Candidate[];
+    return { ok: true, guys: list.filter((c) => c.category === "guy"), girls: list.filter((c) => c.category === "girl") };
   } catch (e) {
     console.error(e);
-    return { ok: false, error: "Something went wrong. Please try again." };
+    return fail("error");
+  }
+}
+
+/** Step 3: submit. Everything is re-checked atomically in the database. */
+export async function submitVote(
+  rawEmail: string,
+  rawCode: string,
+  guyId: string,
+  girlId: string,
+): Promise<{ ok: true } | Fail> {
+  const email = normaliseEmail(rawEmail);
+  const code = cleanCode(rawCode);
+  const uuid = /^[0-9a-f-]{36}$/i;
+  if (!email) return fail("bad_email");
+  if (!uuid.test(guyId) || !uuid.test(girlId)) return fail("bad_candidate");
+  try {
+    const h = emailHash(email);
+    const { data, error } = await db().rpc("cast_vote", {
+      p_email_hash: h, p_code_hash: codeHash(h, code), p_guy: guyId, p_girl: girlId,
+    });
+    if (error) throw error;
+    return data === "ok" ? { ok: true } : fail(String(data));
+  } catch (e) {
+    console.error(e);
+    return fail("error");
   }
 }

@@ -1,6 +1,5 @@
 "use server";
 
-import { randomInt } from "crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -70,25 +69,14 @@ export async function deleteCandidate(formData: FormData) {
   back({ ok: "Candidate removed" });
 }
 
-// ── Codes ─────────────────────────────────────────────
-const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L
-
-function newCode(): string {
-  let s = "";
-  for (let i = 0; i < 8; i++) s += ALPHABET[randomInt(ALPHABET.length)];
-  return s;
-}
-
-export async function generateCodes(formData: FormData) {
+// ── Turnout ───────────────────────────────────────────
+export async function setExpected(formData: FormData) {
   await requireAdmin();
-  const n = Math.floor(Number(formData.get("count")));
-  if (!Number.isFinite(n) || n < 1 || n > 1000) back({ err: "Enter a number from 1 to 1000" });
-  const set = new Set<string>();
-  while (set.size < n) set.add(newCode());
-  const rows = [...set].map((code) => ({ code }));
-  const { error } = await db().from("codes").upsert(rows, { onConflict: "code", ignoreDuplicates: true });
+  const n = Math.floor(Number(formData.get("expected")));
+  if (!Number.isFinite(n) || n < 0 || n > 100000) back({ err: "Enter a valid number" });
+  const { error } = await db().from("settings").update({ expected_voters: n }).eq("id", 1);
   if (error) back({ err: error.message });
-  back({ ok: `${n} codes generated` });
+  back({ ok: "Saved" });
 }
 
 // ── Voting & winners ──────────────────────────────────

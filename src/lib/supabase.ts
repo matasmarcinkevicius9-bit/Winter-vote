@@ -18,7 +18,3 @@ export function db(): SupabaseClient {
 export type Category = "guy" | "girl";
 export type Candidate = { id: string; name: string; class: string; category: Category };
 
-/** Normalise what a student typed: uppercase, letters/digits only. */
-export function normaliseCode(raw: unknown): string {
-  return String(raw ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
-}

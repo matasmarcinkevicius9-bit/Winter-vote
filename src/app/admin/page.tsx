@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { isAdmin } from "@/lib/admin-auth";
 import { db, type Candidate } from "@/lib/supabase";
 import {
-  addCandidate, deleteCandidate, generateCodes, login, logout,
+  addCandidate, deleteCandidate, login, logout, setExpected,
   setVoting, setWinners, updateCandidate,
 } from "./actions";
 
@@ -35,25 +35,24 @@ export default async function AdminPage({ searchParams }: { searchParams: SP }) 
     );
   }
 
-  const [settingsRes, candRes, countsRes, codesTotal, codesUsed] = await Promise.all([
+  const [settingsRes, candRes, countsRes, votersRes] = await Promise.all([
     db().from("settings").select("*").eq("id", 1).single(),
     db().from("candidates").select("id,name,class,category").order("name"),
     db().rpc("vote_counts"),
-    db().from("codes").select("*", { count: "exact", head: true }),
-    db().from("codes").select("*", { count: "exact", head: true }).eq("used", true),
+    db().from("voters").select("*", { count: "exact", head: true }),
   ]);
 
-  const settings = settingsRes.data ?? { voting_open: false, winner_guy_id: null, winner_girl_id: null };
+  const settings = settingsRes.data ?? { voting_open: false, expected_voters: 0, winner_guy_id: null, winner_girl_id: null };
   const candidates = (candRes.data ?? []) as Candidate[];
   const counts = new Map<string, number>();
   for (const r of (countsRes.data ?? []) as { candidate_id: string; votes: number }[]) {
     counts.set(r.candidate_id, (counts.get(r.candidate_id) ?? 0) + Number(r.votes));
   }
-  const total = codesTotal.count ?? 0;
-  const used = codesUsed.count ?? 0;
+  const total = Number(settings.expected_voters) || 0;
+  const used = votersRes.count ?? 0;
   const turnout = total ? Math.round((used / total) * 100) : 0;
   const open = !!settings.voting_open;
-  const dbError = settingsRes.error || candRes.error || countsRes.error || codesTotal.error;
+  const dbError = settingsRes.error || candRes.error || countsRes.error || votersRes.error;
 
   const ranked = (cat: "guy" | "girl") =>
     candidates
@@ -94,8 +93,8 @@ export default async function AdminPage({ searchParams }: { searchParams: SP }) 
         </form>
         <div className="grid grid-cols-3 gap-2 text-center">
           <Stat label="Votes" value={used} />
-          <Stat label="Codes" value={total} />
-          <Stat label="Turnout" value={`${turnout}%`} />
+          <Stat label="Students" value={total || "–"} />
+          <Stat label="Turnout" value={total ? `${turnout}%` : "–"} />
         </div>
       </section>
 
@@ -179,20 +178,15 @@ export default async function AdminPage({ searchParams }: { searchParams: SP }) 
         </ul>
       </section>
 
-      {/* Codes */}
+      {/* Turnout */}
       <section className="card space-y-4">
-        <h2 className="heading text-xl">Invite codes</h2>
-        <p className="text-silver">{total} codes · {used} used · {total - used} unused</p>
-        <form action={generateCodes} className="flex gap-2">
-          <label htmlFor="count" className="sr-only">How many codes</label>
-          <input id="count" name="count" type="number" inputMode="numeric" min={1} max={1000} defaultValue={50} className="input w-24 flex-none text-center" />
-          <button className="btn">Generate codes</button>
+        <h2 className="heading text-xl">Turnout</h2>
+        <p className="text-silver">Anyone with an @lifv.lt email can vote once. Enter how many students can vote to see turnout %.</p>
+        <form action={setExpected} className="flex gap-2">
+          <label htmlFor="expected" className="sr-only">Number of students</label>
+          <input id="expected" name="expected" type="number" inputMode="numeric" min={0} defaultValue={total} className="input w-28 flex-none text-center" />
+          <button className="btn">Save</button>
         </form>
-        <div className="grid gap-2 sm:grid-cols-2">
-          <a href="/admin/codes?filter=unused" className="btn-ghost">Download unused (CSV)</a>
-          <a href="/admin/codes?filter=all" className="btn-ghost">Download all (CSV)</a>
-          <a href="/admin/codes?format=print" className="btn-ghost sm:col-span-2">Printable slips</a>
-        </div>
       </section>
     </main>
   );

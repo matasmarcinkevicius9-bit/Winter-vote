@@ -1,22 +1,19 @@
 # Under the Stars / Sous les étoiles — Winter Dance Vote
 
-Next.js (App Router) + Tailwind + Supabase. Students vote with a one-time invite code; admin at `/admin`.
+Students sign in with their @lifv.lt school email (a 6-digit code is emailed to them), pick one guy and one girl, and submit once. Admin at `/admin`.
 
-## Setup
-1. Supabase → SQL Editor → New query → paste `supabase/schema.sql` → Run.
-2. Vercel → import this repo → add the env vars from `.env.example` → Deploy.
-3. Open `/admin`, log in, add candidates, generate codes, open voting.
-
-## Environment variables (all server-only)
-| Name | Where to find it |
+## Environment variables (all server-only, never NEXT_PUBLIC_)
+| Name | Value |
 |---|---|
-| `SUPABASE_URL` | Supabase → Project Settings → Data API (Project URL) |
-| `SUPABASE_SECRET_KEY` | Supabase → Project Settings → API Keys → Secret key (or legacy `service_role`) |
-| `ADMIN_PASSWORD` | Make one up (12+ characters) |
+| `SUPABASE_URL` | Supabase → Project Settings → Data API → Project URL |
+| `SUPABASE_SECRET_KEY` | Supabase → Project Settings → API Keys → Secret key (or legacy service_role) |
+| `ADMIN_PASSWORD` | your admin password (12+ characters) |
+| `SMTP_USER` | Gmail address that sends the codes |
+| `SMTP_PASS` | Gmail app password (myaccount.google.com/apppasswords) |
+| `SMTP_HOST`, `SMTP_PORT` | optional, default smtp.gmail.com / 465 |
 
-## Security model
-- RLS enabled on every table with no public policies; the anon/authenticated roles have no grants.
-- Only the server (secret key, `server-only` module) talks to the database.
-- `cast_vote()` locks the code row and marks it used in the same transaction as inserting the vote; a trigger prevents un-using a code.
-- Votes are not linked to codes, so ballots are anonymous.
-- `/admin` and every admin action/route verify an HMAC session cookie derived from `ADMIN_PASSWORD`.
+## Security
+- RLS on every table, no public policies or grants; only the server uses the secret key.
+- Only `name@lifv.lt` addresses (no "+" aliases). Codes: 6 digits, hashed, 10-minute expiry, 5 wrong tries max, 60 s resend limit.
+- Emails are stored only as a keyed hash in `voters` (primary key = one vote per email); `votes` are not linked to voters.
+- `/admin` and every admin action check an HMAC session cookie derived from `ADMIN_PASSWORD`.
