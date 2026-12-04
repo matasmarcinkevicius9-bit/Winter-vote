@@ -7,6 +7,17 @@ type Step = "email" | "guy" | "girl" | "confirm" | "done";
 
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
 
+const OFFLINE = "Connection problem. Check your internet and tap again.";
+
+/** Calls a server action; a dropped connection becomes a friendly message instead of crashing the page. */
+async function safe<T>(fn: () => Promise<T>): Promise<T | { ok: false; error: string }> {
+  try {
+    return await fn();
+  } catch {
+    return { ok: false, error: OFFLINE };
+  }
+}
+
 export default function VoteFlow() {
   const [step, setStep] = useState<Step>("email");
   const [email, setEmail] = useState("");
@@ -19,7 +30,7 @@ export default function VoteFlow() {
     e.preventDefault();
     setError("");
     start(async () => {
-      const r = await checkEmail(email.trim());
+      const r = await safe(() => checkEmail(email.trim()));
       if (!r.ok) return setError(r.error);
       setStep("guy");
     });
@@ -28,7 +39,7 @@ export default function VoteFlow() {
   const onSubmit = () => {
     setError("");
     start(async () => {
-      const r = await submitVote(email.trim(), tidy(guy), tidy(girl));
+      const r = await safe(() => submitVote(email.trim(), tidy(guy), tidy(girl)));
       if (!r.ok) return setError(r.error);
       setStep("done");
     });
