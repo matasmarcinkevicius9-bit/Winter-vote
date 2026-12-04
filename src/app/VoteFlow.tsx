@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { checkEmail, submitVote } from "./actions";
+import { useEffect, useState, useTransition } from "react";
+import { checkEmail, phoneStatus, submitVote } from "./actions";
 import Confetti from "@/components/Confetti";
 import { playPop, unlockAudio } from "@/lib/pop-sound";
 
-type Step = "email" | "guy" | "girl" | "confirm" | "done";
+type Step = "email" | "guy" | "girl" | "confirm" | "done" | "already";
 
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
 
@@ -28,12 +28,17 @@ export default function VoteFlow() {
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
 
+  // If this phone already voted, say so straight away.
+  useEffect(() => {
+    phoneStatus().then((r) => r.voted && setStep((s) => (s === "email" ? "already" : s))).catch(() => {});
+  }, []);
+
   const onEmail = (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     start(async () => {
       const r = await safe(() => checkEmail(email.trim()));
-      if (!r.ok) return setError(r.error);
+      if (!r.ok) return r.error.includes("this phone") ? setStep("already") : setError(r.error);
       setStep("guy");
     });
   };
@@ -58,6 +63,16 @@ export default function VoteFlow() {
         <p className="mt-3 text-silver">
           Thanks for voting. Winners will be announced at the dance — see you under the stars.
         </p>
+      </div>
+    );
+  }
+
+  if (step === "already") {
+    return (
+      <div className="card text-center" role="status">
+        <p className="script text-5xl text-gold">Merci !</p>
+        <h2 className="heading mt-2 text-2xl">This phone already voted</h2>
+        <p className="mt-3 text-silver">One vote per phone. Winners will be announced at the dance — see you under the stars.</p>
       </div>
     );
   }

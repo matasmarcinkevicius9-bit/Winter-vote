@@ -78,5 +78,5 @@ export async function resetVotes(formData: FormData) {
   if (r.error) back({ err: r.error.message });
   const s = await db().from("settings").update({ winner_guy: null, winner_girl: null }).eq("id", 1);
   if (s.error) back({ err: s.error.message });
-  back({ ok: "All votes deleted. Every email can vote again." });
+  back({ ok: "All votes deleted. Every email and phone can vote again." });
 }

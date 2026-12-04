@@ -200,7 +200,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       <section className="card space-y-4 border-rose-400/40">
         <h2 className="heading text-xl text-rose-200">Reset all votes</h2>
         <p className="text-sm text-silver">
-          Deletes every vote and lets every email vote again. Use it after testing, before the real vote. This can&apos;t be undone.
+          Deletes every vote and lets every email and every phone vote again. Use it after testing, before the real vote. This can&apos;t be undone.
         </p>
         <form action={resetVotes} className="space-y-3">
           <label htmlFor="confirm" className="block text-sm">Type <strong>RESET</strong> to confirm</label>

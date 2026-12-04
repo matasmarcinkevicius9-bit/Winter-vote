@@ -32,3 +32,19 @@ function key(): string {
 export function emailHash(email: string): string {
   return createHmac("sha256", key()).update(email).digest("hex");
 }
+
+/** Signed "this phone voted" marker: holds the voter's email hash + a signature so it can't be forged. */
+export const PHONE_COOKIE = "uts_phone";
+
+export function phoneToken(eHash: string): string {
+  const sig = createHmac("sha256", key()).update(`phone:${eHash}`).digest("hex").slice(0, 32);
+  return `${eHash}.${sig}`;
+}
+
+/** Returns the email hash inside a valid marker, or null if missing/forged. */
+export function readPhoneToken(token: string | undefined): string | null {
+  if (!token) return null;
+  const [h, sig] = token.split(".");
+  if (!h || !sig || h.length !== 64) return null;
+  return phoneToken(h) === token ? h : null;
+}
