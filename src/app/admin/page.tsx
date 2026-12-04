@@ -3,6 +3,7 @@ import { isAdmin } from "@/lib/admin-auth";
 import { db } from "@/lib/supabase";
 import { login, logout, setExpected, setVoting, setWinners } from "./actions";
 import AutoRefresh from "./AutoRefresh";
+import { groupNames, nameKey } from "@/lib/names";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Admin · Under the Stars" };
@@ -72,7 +73,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const open = !!settings.voting_open;
 
   const ranked = (cat: "guy" | "girl") =>
-    rows.filter((r) => r.category === cat).sort((a, b) => b.votes - a.votes || a.name.localeCompare(b.name));
+    groupNames(rows.filter((r) => r.category === cat)).map((g) => ({ ...g, name_key: nameKey(g.name) }));
   const groups = [
     { cat: "guy" as const, label: "Guys", title: "Roi", list: ranked("guy"), winner: settings.winner_guy as string | null },
     { cat: "girl" as const, label: "Girls", title: "Reine", list: ranked("girl"), winner: settings.winner_girl as string | null },
@@ -146,7 +147,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       <section className="card space-y-5">
         <h2 className="heading text-xl">All names</h2>
         <p className="text-sm text-silver">
-          Names are grouped ignoring capitals and extra spaces. Misspellings show as separate lines, so add them up yourself if needed.
+          Spellings of the same name are added together automatically (accents, y/i, word order and small typos are ignored). Merged spellings are listed under each name.
         </p>
         <form action={setWinners} className="space-y-5">
           {groups.map(({ cat, label, list, winner }) => {
@@ -168,6 +169,11 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                     <span className="min-w-0 flex-1 break-words">
                       {c.name}
                       {winner === c.name && <span className="ml-2 text-gold">★ winner</span>}
+                      {c.spellings.length > 1 && (
+                        <span className="mt-0.5 block text-xs text-silver">
+                          incl. {c.spellings.slice(1).map((sp) => `${sp.name} (${sp.votes})`).join(", ")}
+                        </span>
+                      )}
                     </span>
                     <span className="font-mono text-lg tabular-nums">{c.votes}</span>
                   </label>
