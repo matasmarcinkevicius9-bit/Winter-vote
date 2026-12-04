@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { isAdmin } from "@/lib/admin-auth";
 import { db } from "@/lib/supabase";
-import { login, logout, setExpected, setVoting, setWinners } from "./actions";
+import { login, logout, resetVotes, setExpected, setVoting, setWinners } from "./actions";
 import AutoRefresh from "./AutoRefresh";
 import { groupNames, nameKey } from "@/lib/names";
 
@@ -194,6 +194,18 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           <input id="expected" name="expected" type="number" inputMode="numeric" min={0} defaultValue={total}
             className="input w-28 flex-none text-center" />
           <button className="btn">Save</button>
+        </form>
+      </section>
+      {/* Reset */}
+      <section className="card space-y-4 border-rose-400/40">
+        <h2 className="heading text-xl text-rose-200">Reset all votes</h2>
+        <p className="text-sm text-silver">
+          Deletes every vote and lets every email vote again. Use it after testing, before the real vote. This can&apos;t be undone.
+        </p>
+        <form action={resetVotes} className="space-y-3">
+          <label htmlFor="confirm" className="block text-sm">Type <strong>RESET</strong> to confirm</label>
+          <input id="confirm" name="confirm" autoComplete="off" autoCapitalize="characters" className="input" placeholder="RESET" />
+          <button className="btn-ghost w-full border-rose-400/60 text-rose-200">Delete all votes</button>
         </form>
       </section>
     </main>

@@ -65,3 +65,18 @@ export async function setWinners(formData: FormData) {
   if (error) back({ err: error.message });
   back({ ok: "Winners saved" });
 }
+
+// ── Reset (for testing before the real vote) ─────────
+export async function resetVotes(formData: FormData) {
+  await requireAdmin();
+  if (String(formData.get("confirm") ?? "").trim().toUpperCase() !== "RESET") {
+    back({ err: "Type RESET to confirm" });
+  }
+  const v = await db().from("votes").delete().gte("id", 0);
+  if (v.error) back({ err: v.error.message });
+  const r = await db().from("voters").delete().neq("email_hash", "");
+  if (r.error) back({ err: r.error.message });
+  const s = await db().from("settings").update({ winner_guy: null, winner_girl: null }).eq("id", 1);
+  if (s.error) back({ err: s.error.message });
+  back({ ok: "All votes deleted. Every email can vote again." });
+}
