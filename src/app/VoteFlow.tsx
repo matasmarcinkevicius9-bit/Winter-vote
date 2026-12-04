@@ -2,6 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { checkEmail, submitVote } from "./actions";
+import Confetti from "@/components/Confetti";
+import { playPop, unlockAudio } from "@/lib/pop-sound";
 
 type Step = "email" | "guy" | "girl" | "confirm" | "done";
 
@@ -38,9 +40,11 @@ export default function VoteFlow() {
 
   const onSubmit = () => {
     setError("");
+    unlockAudio(); // must happen during the tap so phones allow the sound
     start(async () => {
       const r = await safe(() => submitVote(email.trim(), tidy(guy), tidy(girl)));
       if (!r.ok) return setError(r.error);
+      playPop();
       setStep("done");
     });
   };
@@ -48,6 +52,7 @@ export default function VoteFlow() {
   if (step === "done") {
     return (
       <div className="card text-center" role="status">
+        <Confetti />
         <p className="script text-5xl text-gold">Merci !</p>
         <h2 className="heading mt-2 text-2xl">Your vote is in</h2>
         <p className="mt-3 text-silver">
